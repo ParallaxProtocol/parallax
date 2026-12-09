@@ -25,6 +25,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -200,13 +201,49 @@ func writeTemporaryKeyFile(file string, content []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := f.Write(content); err != nil {
-		f.Close()
+	// Flush the contents to disk before the file is renamed into place.
+	// Otherwise a crash shortly after the rename can leave an empty key
+	// file behind: the rename reaches the disk before the data does.
+	_, err = f.Write(content)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		os.Remove(f.Name())
 		return "", err
 	}
-	f.Close()
 	return f.Name(), nil
+}
+
+// commitKeyFile moves a temporary file written by writeTemporaryKeyFile to
+// its final path, then flushes the directory so the rename itself survives
+// a crash.
+func commitKeyFile(tmpName, file string) error {
+	if err := os.Rename(tmpName, file); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(file))
+}
+
+// syncDir flushes a directory's entries to disk. Windows cannot open a
+// directory for syncing, and NTFS journals renames itself, so it is skipped
+// there.
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if cerr := d.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func writeKeyFile(file string, content []byte) error {
@@ -214,7 +251,20 @@ func writeKeyFile(file string, content []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(name, file)
+	return commitKeyFile(name, file)
+}
+
+// WriteKeyFile writes content to file so that the file always holds either
+// its old contents or all of the new ones, even if the process or the machine
+// stops part way: it writes a temporary file next to it, flushes it to disk
+// and renames it into place. A symbolic link at file is followed, so the file
+// it points to is the one replaced. The file is created with mode 0600 and
+// its directory, if missing, with 0700.
+func WriteKeyFile(file string, content []byte) error {
+	if real, err := filepath.EvalSymlinks(file); err == nil {
+		file = real
+	}
+	return writeKeyFile(file, content)
 }
 
 // keyFileName implements the naming convention for keyfiles:

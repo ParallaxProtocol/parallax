@@ -127,7 +127,7 @@ func (ks keyStorePassphrase) StoreKey(filename string, key *Key, auth string) er
 			return fmt.Errorf(msg, tmpName, err)
 		}
 	}
-	return os.Rename(tmpName, filename)
+	return commitKeyFile(tmpName, filename)
 }
 
 func (ks keyStorePassphrase) JoinPath(filename string) string {
