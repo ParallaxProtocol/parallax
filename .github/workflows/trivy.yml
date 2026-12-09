@@ -52,16 +52,21 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       # Shares the layer cache with the Docker release workflow, so on a
-      # typical push only the changed layers rebuild.
+      # typical push only the changed layers rebuild. The runtime stage is
+      # never taken from the cache and its base is pulled fresh: its
+      # `apk upgrade` layer would otherwise be reused for as long as the
+      # Dockerfile is unchanged, keeping Alpine packages that have fixes.
       - name: Build image
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
           load: true
+          pull: true
           tags: parallax:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          no-cache-filters: runtime
 
       - name: Scan (SARIF for the Security tab)
         uses: aquasecurity/trivy-action@v0.36.0

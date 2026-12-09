@@ -19,10 +19,12 @@ RUN cd /parallax && go run build/ci.go install ./cmd/parallaxd ./cmd/parallax-cl
 # Pull Prlx into a second stage deploy alpine container. The tag is
 # pinned (not :latest) so rebuilding a released version yields the same
 # base; bump it deliberately alongside the Go builder image.
-FROM alpine:3.24
+FROM alpine:3.24 AS runtime
 
 # Upgrade first so security fixes released after the base tag (e.g. the
-# libcrypto3/libssl3 patches) land in the image without a base bump.
+# libcrypto3/libssl3 patches) land in the image without a base bump. The
+# CI builds pass no-cache-filters: runtime, so this layer is rebuilt every
+# time instead of being served from the layer cache with stale packages.
 RUN apk upgrade --no-cache \
   && apk add --no-cache ca-certificates \
   && addgroup -g 1000 parallax \
