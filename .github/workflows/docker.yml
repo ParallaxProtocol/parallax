@@ -95,6 +95,11 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
+          # Never reuse the runtime stage from the cache, and pull its base
+          # fresh, so `apk upgrade` picks up Alpine fixes released since the
+          # cached layer was built (see the Dockerfile).
+          pull: true
+          no-cache-filters: runtime
           tags: ${{ env.IMAGE }}:scan
           build-args: |
             COMMIT=${{ steps.args.outputs.commit }}
@@ -119,6 +124,10 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: ${{ startsWith(github.ref, 'refs/tags/') }}
+          # As for the scan build: the arm64 runtime stage would otherwise
+          # come from the cache with whatever packages it was built with.
+          pull: true
+          no-cache-filters: runtime
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
