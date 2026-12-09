@@ -188,6 +188,19 @@ func parsePrlstatsURL(url string) (parts []string, err error) {
 	return []string{nodename, pass, host}, nil
 }
 
+// reportURL returns the websocket URL to report to on host. A host without a
+// scheme is reached over TLS only: the login message carries the secret, so
+// falling back to plain ws:// would hand it to anyone able to block the TLS
+// connection. A host that names its scheme, ws:// included, is used as given.
+func reportURL(host string) string {
+	path := host + "/api"
+	// url.Parse and url.IsAbs is unsuitable (https://github.com/golang/go/issues/19779)
+	if !strings.Contains(path, "://") {
+		return "wss://" + path
+	}
+	return path
+}
+
 // New returns a monitoring service ready for stats reporting.
 func New(node *node.Node, backend backend, engine kernel.Engine, url string) error {
 	parts, err := parsePrlstatsURL(url)
@@ -336,14 +349,7 @@ func (s *Service) loop(chainHeadCh chan validation.ChainHeadEvent, txEventCh cha
 		close(quitCh)
 	}()
 
-	// Resolve the URL, defaulting to TLS, but falling back to none too
-	path := fmt.Sprintf("%s/api", s.host)
-	urls := []string{path}
-
-	// url.Parse and url.IsAbs is unsuitable (https://github.com/golang/go/issues/19779)
-	if !strings.Contains(path, "://") {
-		urls = []string{"wss://" + path, "ws://" + path}
-	}
+	url := reportURL(s.host)
 
 	errTimer := time.NewTimer(0)
 	defer errTimer.Stop()
@@ -369,13 +375,10 @@ func (s *Service) loop(chainHeadCh chan validation.ChainHeadEvent, txEventCh cha
 			}
 			header := make(http.Header)
 			header.Set("origin", "http://localhost")
-			for _, url := range urls {
-				c, _, e := dialer.Dial(url, header)
-				err = e
-				if err == nil {
-					conn = newConnectionWrapper(c)
-					break
-				}
+			c, _, e := dialer.Dial(url, header)
+			err = e
+			if err == nil {
+				conn = newConnectionWrapper(c)
 			}
 			if errors.Is(err, p2p.ErrHostHidden) {
 				logging.Error("Stats reporting disabled: the stats server would learn this node's address. Route clearnet through --proxy to report", "host", s.host)
