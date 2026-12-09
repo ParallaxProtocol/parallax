@@ -530,3 +530,41 @@ func assertEqual(orig *Transaction, cpy *Transaction) error {
 	}
 	return nil
 }
+
+// TestTransactionSize checks that Size gives the length of the canonical
+// encoding whether the transaction was built locally or decoded, for every
+// transaction type.
+func TestTransactionSize(t *testing.T) {
+	txs := map[string]*Transaction{
+		"legacy":     rightvrsTx,
+		"accesslist": signedEip2718Tx,
+		"dynamicfee": NewTx(&DynamicFeeTx{
+			ChainID:   big.NewInt(1),
+			Nonce:     3,
+			To:        &testAddr,
+			Value:     big.NewInt(10),
+			Gas:       25000,
+			GasTipCap: big.NewInt(1),
+			GasFeeCap: big.NewInt(2),
+			Data:      util.FromHex("5544"),
+		}),
+	}
+	for name, tx := range txs {
+		enc, err := tx.MarshalBinary()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// A copy without a cached size, as a locally built transaction has.
+		local := NewTx(tx.inner.copy())
+		if have, want := uint64(local.Size()), uint64(len(enc)); have != want {
+			t.Errorf("%s: local Size() = %d, want %d", name, have, want)
+		}
+		var decoded Transaction
+		if err := decoded.UnmarshalBinary(enc); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if have, want := uint64(decoded.Size()), uint64(len(enc)); have != want {
+			t.Errorf("%s: decoded Size() = %d, want %d", name, have, want)
+		}
+	}
+}

@@ -382,8 +382,14 @@ func (tx *Transaction) Size() util.StorageSize {
 	}
 	c := writeCounter(0)
 	rlp.Encode(&c, &tx.inner)
-	tx.size.Store(util.StorageSize(c))
-	return util.StorageSize(c)
+	size := util.StorageSize(c)
+	// A typed transaction's canonical encoding starts with its type byte,
+	// which the decoders count (see DecodeRLP and UnmarshalBinary).
+	if tx.Type() != LegacyTxType {
+		size += 1
+	}
+	tx.size.Store(size)
+	return size
 }
 
 // WithSignature returns a new transaction with the given signature.
