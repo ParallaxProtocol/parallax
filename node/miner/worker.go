@@ -74,6 +74,26 @@ const (
 
 	// staleThreshold is the maximum depth of the acceptable stale block.
 	staleThreshold = 1
+
+	// maxBlockSize caps the RLP-encoded size of the blocks this miner builds.
+	// The parallax and snap protocols drop any message over 10 MiB and the
+	// v2 transport any frame over 12 MiB, so a block above that is valid but
+	// cannot reach a single peer: the miner loses it, and a pool full of
+	// large transactions would make every miner build such blocks. 8 MiB
+	// stays under both limits with room to spare.
+	maxBlockSize = 8 * 1024 * 1024
+
+	// blockSizeReserve is the part of maxBlockSize kept for everything in a
+	// block but its transactions. A Parallax block is its header and its
+	// transaction list, with no uncles: the header encodes to at most 625
+	// bytes, and the block and transaction lists add a few bytes of RLP
+	// prefix each. TestBlockSizeReserve keeps this in step with the header.
+	blockSizeReserve = 1024
+
+	// txSizeOverhead is the most a transaction adds to a block beyond
+	// tx.Size(): the RLP string header around a typed transaction (at most
+	// 4 bytes) and its type byte.
+	txSizeOverhead = 5
 )
 
 var (
@@ -91,6 +111,7 @@ type environment struct {
 	family    mapset.Set          // family set (used for checking uncle invalidity)
 	tcount    int                 // tx count in cycle
 	gasPool   *validation.GasPool // available gas used to pack transactions
+	txBytes   uint64              // encoded size of the transactions packed so far
 	coinbase  util.Address
 
 	header   *types.Header
@@ -106,6 +127,7 @@ func (env *environment) copy() *environment {
 		ancestors: env.ancestors.Clone(),
 		family:    env.family.Clone(),
 		tcount:    env.tcount,
+		txBytes:   env.txBytes,
 		coinbase:  env.coinbase,
 		header:    types.CopyHeader(env.header),
 		receipts:  copyReceipts(env.receipts),
@@ -850,6 +872,15 @@ func (w *worker) commitTransactions(env *environment, txs *types.TransactionsByP
 			txs.Pop()
 			continue
 		}
+		// Leave out a transaction that would make the block too large to
+		// propagate. Later transactions from the same sender depend on its
+		// nonce, so they go too; smaller ones from other senders may still fit.
+		txBytes := uint64(tx.Size()) + txSizeOverhead
+		if env.txBytes+txBytes > maxBlockSize-blockSizeReserve {
+			logging.Trace("Skipping transaction that does not fit in the block", "hash", tx.Hash(), "size", txBytes, "used", env.txBytes)
+			txs.Pop()
+			continue
+		}
 		// Start executing the transaction
 		env.state.Prepare(tx.Hash(), env.tcount)
 
@@ -864,6 +895,7 @@ func (w *worker) commitTransactions(env *environment, txs *types.TransactionsByP
 			// Everything ok, collect the logs and shift in the next transaction from the same account
 			coalescedLogs = append(coalescedLogs, logs...)
 			env.tcount++
+			env.txBytes += txBytes
 			txs.Shift()
 
 		default:
