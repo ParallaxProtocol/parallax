@@ -35,9 +35,11 @@
 //
 // Session keys are derived from the shared X25519 secret via
 // HKDF-SHA256. Each direction gets one 32-byte ChaCha20-Poly1305 key.
-// Frames are: 2-byte length (big-endian) || 12-byte nonce counter
-// (implicit; not on wire) || ChaCha20-Poly1305(plaintext). The nonce
-// counter is per-direction and starts at 0.
+// Frames are: 3-byte length of the ciphertext (big-endian, as in legacy
+// RLPx) || ChaCha20-Poly1305(plaintext), sealed under a 12-byte nonce
+// counter that is implicit and never on the wire. The counter is
+// per-direction and starts at 0. A frame's plaintext is at most
+// MaxFrameLen (12 MiB); a longer length prefix breaks the connection.
 //
 // Deviations from BIP324 (documented per the plan requirement):
 //
@@ -47,7 +49,7 @@
 //     0xA0 version-negotiation byte so indistinguishability-from-random
 //     is not required; we gain simpler math at the cost of a
 //     protocol-header that identifies v2 traffic to a passive observer.
-//  2. Framing is 2-byte length + AEAD payload, not BIP324's encrypted
+//  2. Framing is 3-byte length + AEAD payload, not BIP324's encrypted
 //     length prefix. BIP324 encrypts the length to hide frame
 //     boundaries; Parallax accepts plaintext lengths because we don't
 //     advertise transport privacy as a v2.0 property, and the
