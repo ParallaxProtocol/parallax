@@ -36,6 +36,7 @@ file containing the new password.`,
 	Flags: []cli.Flag{
 		passphraseFlag,
 		newPassphraseFlag,
+		lightKDFFlag,
 	},
 	Action: func(ctx *cli.Context) error {
 		keyfilepath := ctx.Args().First()
@@ -63,7 +64,8 @@ file containing the new password.`,
 			newPhrase = utils.GetPassPhrase("", true)
 		}
 
-		newJson, err := keystore.EncryptKey(key, newPhrase, keystore.StandardScryptN, keystore.StandardScryptP)
+		scryptN, scryptP := scryptParams(ctx)
+		newJson, err := keystore.EncryptKey(key, newPhrase, scryptN, scryptP)
 		if err != nil {
 			utils.Fatalf("Error encrypting with new password: %v", err)
 		}

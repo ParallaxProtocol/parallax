@@ -45,7 +45,7 @@ func TestChangePassword(t *testing.T) {
 	address := matches[1]
 	generate.ExpectExit()
 
-	change := runParallaxWallet(t, "changepassword", "--passwordfile", oldPass, "--newpasswordfile", newPass, keyfile)
+	change := runParallaxWallet(t, "changepassword", "--lightkdf", "--passwordfile", oldPass, "--newpasswordfile", newPass, keyfile)
 	change.ExpectRegexp(`Please provide a new password\n`)
 	change.ExpectExit()
 
