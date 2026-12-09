@@ -110,8 +110,6 @@ func init() {
 	}
 }
 
-//go:generate go run github.com/fjl/gencodec -type Config -formats toml -out gen_config.go
-
 // Config contains configuration options for the Parallax protocol.
 type Config struct {
 	// The genesis block, which is inserted if the database is empty.
@@ -123,8 +121,9 @@ type Config struct {
 	SyncMode  downloader.SyncMode
 
 	// This can be set to list of enrtree:// URLs which will be queried for
-	// for nodes to connect to.
-	ParallaxDiscoveryURLs []string
+	// for nodes to connect to. Config files keep the key EthDiscoveryURLs,
+	// the field's name when they were first written.
+	ParallaxDiscoveryURLs []string `toml:"EthDiscoveryURLs"`
 	SnapDiscoveryURLs     []string
 
 	NoPruning  bool // Whether to disable pruning and flush everything to disk
