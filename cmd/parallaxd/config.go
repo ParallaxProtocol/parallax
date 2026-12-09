@@ -259,11 +259,22 @@ func applyMetricConfig(ctx *cli.Context, cfg *prlxConfig) {
 	}
 }
 
+// deprecated reports whether a config file key names a setting that has
+// been removed, which is ignored with a warning, so a config file written by
+// an older version still loads. The light client settings were removed in
+// v2.0; v1.x's dumpconfig writes LightPeers and UltraLightFraction always,
+// and the others when set.
 func deprecated(field string) bool {
 	switch field {
-	case "prlconfig.Config.PVMInterpreter":
-		return true
-	case "prlconfig.Config.EWASMInterpreter":
+	case "nodeconfig.Config.LightServ",
+		"nodeconfig.Config.LightIngress",
+		"nodeconfig.Config.LightEgress",
+		"nodeconfig.Config.LightPeers",
+		"nodeconfig.Config.LightNoPrune",
+		"nodeconfig.Config.LightNoSyncServe",
+		"nodeconfig.Config.UltraLightServers",
+		"nodeconfig.Config.UltraLightFraction",
+		"nodeconfig.Config.UltraLightOnlyAnnounce":
 		return true
 	default:
 		return false
