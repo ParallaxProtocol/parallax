@@ -1,0 +1,67 @@
+# The [Parallax] sections of v1.2.1's dumpconfig for mainnet, with DatasetDir
+# replaced by a placeholder path.
+[Parallax]
+NetworkId = 2110
+SyncMode = "snap"
+EthDiscoveryURLs = ["enrtree://AJCNZNPUXUUJASCE35AIA2FFLGBQBF2SKWBUVXHTZLJCJZFHMJHII@all.mainnet.prlxdisc.org"]
+SnapDiscoveryURLs = ["enrtree://AJCNZNPUXUUJASCE35AIA2FFLGBQBF2SKWBUVXHTZLJCJZFHMJHII@all.mainnet.prlxdisc.org"]
+NoPruning = false
+NoPrefetch = false
+TxLookupLimit = 52560
+LightPeers = 100
+UltraLightFraction = 75
+DatabaseCache = 512
+DatabaseFreezer = ""
+TrieCleanCache = 154
+TrieCleanCacheJournal = "triecache"
+TrieCleanCacheRejournal = 3600000000000
+TrieDirtyCache = 256
+TrieTimeout = 3600000000000
+SnapshotCache = 102
+Preimages = false
+EnablePreimageRecording = false
+RPCGasCap = 600000000
+RPCPVMTimeout = 5000000000
+RPCTxFeeCap = 1e+00
+
+[Parallax.Miner]
+GasFloor = 0
+GasCeil = 600000000
+GasPrice = 1000000000
+Recommit = 20000000000
+Noverify = false
+
+[Parallax.XHash]
+CacheDir = "xhash"
+CachesInMem = 2
+CachesOnDisk = 3
+CachesLockMmap = false
+DatasetDir = "/var/lib/parallax/xhash"
+DatasetsInMem = 1
+DatasetsOnDisk = 2
+DatasetsLockMmap = false
+PowMode = 0
+NotifyFull = false
+
+[Parallax.TxPool]
+Locals = []
+NoLocals = false
+Journal = "transactions.rlp"
+Rejournal = 3600000000000
+PriceLimit = 1
+PriceBump = 10
+AccountSlots = 32
+GlobalSlots = 10240
+AccountQueue = 128
+GlobalQueue = 2048
+Lifetime = 10800000000000
+
+[Parallax.GPO]
+Blocks = 20
+Percentile = 60
+MaxHeaderHistory = 1024
+MaxBlockHistory = 1024
+MaxPrice = 1000000000000
+IgnorePrice = 2
+EnableSmartFeeEstimator = true
+
