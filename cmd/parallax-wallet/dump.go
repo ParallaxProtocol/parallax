@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/ParallaxProtocol/parallax/v2/cmd/utils"
+	"github.com/ParallaxProtocol/parallax/v2/wallet/keystore"
 	"gopkg.in/urfave/cli.v1"
 )
 
@@ -143,7 +144,7 @@ func runDump(ctx *cli.Context) error {
 	}
 
 	if target := ctx.String(outfileFlag.Name); target != "" {
-		if err := os.WriteFile(target, buf, 0o600); err != nil {
+		if err := keystore.WriteKeyFile(target, buf); err != nil {
 			utils.Fatalf("Failed to write dump file: %v", err)
 		}
 		fmt.Fprintf(os.Stderr, "Wrote %d account(s) to %s\n", len(out.Entries), target)
@@ -200,7 +201,7 @@ func runCreateFromDump(ctx *cli.Context) error {
 		if !json.Valid(e.Keyjson) {
 			utils.Fatalf("Dump entry %s does not contain valid JSON", e.Filename)
 		}
-		if err := os.WriteFile(target, e.Keyjson, 0o600); err != nil {
+		if err := keystore.WriteKeyFile(target, e.Keyjson); err != nil {
 			utils.Fatalf("Failed to write %s: %v", target, err)
 		}
 		written++
