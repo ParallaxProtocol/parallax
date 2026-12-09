@@ -68,7 +68,7 @@ file containing the new password.`,
 			utils.Fatalf("Error encrypting with new password: %v", err)
 		}
 
-		if err := os.WriteFile(keyfilepath, newJson, 0o600); err != nil {
+		if err := keystore.WriteKeyFile(keyfilepath, newJson); err != nil {
 			utils.Fatalf("Error writing new keyfile to disk: %v", err)
 		}
 		return nil

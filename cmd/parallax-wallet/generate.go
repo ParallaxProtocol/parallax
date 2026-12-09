@@ -20,7 +20,6 @@ import (
 	"crypto/ecdsa"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/ParallaxProtocol/parallax/v2/cmd/utils"
 	"github.com/ParallaxProtocol/parallax/v2/crypto"
@@ -95,10 +94,7 @@ pass --privatekey with the path to a hex-encoded private key file.`,
 			utils.Fatalf("Error encrypting key: %v", err)
 		}
 
-		if err := os.MkdirAll(filepath.Dir(keyfilepath), 0o700); err != nil {
-			utils.Fatalf("Could not create directory %s", filepath.Dir(keyfilepath))
-		}
-		if err := os.WriteFile(keyfilepath, keyjson, 0o600); err != nil {
+		if err := keystore.WriteKeyFile(keyfilepath, keyjson); err != nil {
 			utils.Fatalf("Failed to write keyfile to %s: %v", keyfilepath, err)
 		}
 
