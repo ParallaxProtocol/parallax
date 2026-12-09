@@ -18,6 +18,7 @@ package miner
 
 import (
 	"errors"
+	"math"
 	"math/big"
 	"math/rand"
 	"sync/atomic"
@@ -30,6 +31,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/kernel/chainparams"
 	"github.com/ParallaxProtocol/parallax/v2/kernel/clique"
 	"github.com/ParallaxProtocol/parallax/v2/kernel/xhash"
+	"github.com/ParallaxProtocol/parallax/v2/primitives/rlp"
 	"github.com/ParallaxProtocol/parallax/v2/primitives/types"
 	"github.com/ParallaxProtocol/parallax/v2/script"
 	"github.com/ParallaxProtocol/parallax/v2/support/event"
@@ -37,6 +39,7 @@ import (
 	"github.com/ParallaxProtocol/parallax/v2/validation"
 	"github.com/ParallaxProtocol/parallax/v2/validation/rawdb"
 	"github.com/ParallaxProtocol/parallax/v2/validation/state"
+	"github.com/ParallaxProtocol/parallax/v2/validation/trie"
 )
 
 const (
@@ -607,5 +610,95 @@ func testGetSealingWork(t *testing.T, chainConfig *chainparams.ChainConfig, engi
 			}
 			assertBlock(block, c.expectNumber, c.coinbase)
 		}
+	}
+}
+
+// TestBlockSizeLimit checks that the miner stops packing transactions before
+// the block grows past maxBlockSize, even when the gas limit would allow many
+// more: a larger block is valid but no peer accepts a message that big.
+func TestBlockSizeLimit(t *testing.T) {
+	engine := xhash.NewFaker()
+	defer engine.Close()
+
+	w, _ := newTestWorker(t, xhashChainConfig, engine, rawdb.NewMemoryDatabase(), 0)
+	defer w.close()
+
+	env, err := w.prepareWork(&generateParams{timestamp: uint64(time.Now().Unix()), noTxs: true})
+	if err != nil {
+		t.Fatalf("failed to prepare work: %v", err)
+	}
+	defer env.discard()
+
+	// 100 transactions of 120 KB of non-zero calldata each come to about
+	// 12 MB and 194M gas: well within the 600M gas limit, well past the
+	// size cap.
+	const count = 100
+	data := make([]byte, 120*1024)
+	for i := range data {
+		data[i] = 0xff
+	}
+	signer := types.LatestSigner(xhashChainConfig)
+	gas := chainparams.TxGas + uint64(len(data))*chainparams.TxDataNonZeroGasEIP2028
+	gasPrice := big.NewInt(2 * chainparams.InitialBaseFee)
+	if env.header.GasLimit < count*gas {
+		t.Fatalf("test needs a gas limit of at least %d, have %d", count*gas, env.header.GasLimit)
+	}
+	pending := make(types.Transactions, 0, count)
+	for i := 0; i < count; i++ {
+		pending = append(pending, types.MustSignNewTx(testBankKey, signer, &types.LegacyTx{
+			Nonce:    uint64(i),
+			To:       &testUserAddress,
+			Gas:      gas,
+			GasPrice: gasPrice,
+			Data:     data,
+		}))
+	}
+	txs := types.NewTransactionsByPriceAndNonce(env.signer, map[util.Address]types.Transactions{testBankAddress: pending}, env.header.BaseFee)
+	if err := w.commitTransactions(env, txs, nil); err != nil {
+		t.Fatalf("failed to commit transactions: %v", err)
+	}
+	if len(env.txs) == 0 || len(env.txs) == count {
+		t.Fatalf("included %d of %d transactions, want the size cap to stop part way", len(env.txs), count)
+	}
+	block := types.NewBlock(env.header, env.txs, nil, env.receipts, trie.NewStackTrie(nil))
+	enc, err := rlp.EncodeToBytes(block)
+	if err != nil {
+		t.Fatalf("failed to encode block: %v", err)
+	}
+	if len(enc) > maxBlockSize {
+		t.Fatalf("block is %d bytes, over the %d byte cap", len(enc), maxBlockSize)
+	}
+	// The cap should be filled, not left mostly empty: one more transaction
+	// must not have fit.
+	if room := maxBlockSize - len(enc); room > len(pending[0].Data())+blockSizeReserve {
+		t.Fatalf("block is %d bytes with %d left, another transaction would have fit", len(enc), room)
+	}
+}
+
+// TestBlockSizeReserve checks that blockSizeReserve covers everything in a
+// block but its transactions, with every header field at its largest.
+func TestBlockSizeReserve(t *testing.T) {
+	max := new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+	header := &types.Header{
+		Difficulty:     max,
+		Number:         max,
+		GasLimit:       math.MaxUint64,
+		GasUsed:        math.MaxUint64,
+		Time:           math.MaxUint64,
+		EpochStartTime: math.MaxUint64,
+		Extra:          make([]byte, chainparams.MaximumExtraDataSize),
+		BaseFee:        max,
+	}
+	for i := range header.Bloom {
+		header.Bloom[i] = 0xff
+	}
+	empty, err := rlp.EncodeToBytes(types.NewBlockWithHeader(header))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An RLP list prefix is at most 5 bytes for any length below 4 GiB, and
+	// the empty block already counts one byte of each list's prefix.
+	if need := len(empty) + 2*4; need > blockSizeReserve {
+		t.Fatalf("a block with no transactions needs %d bytes besides them, reserve is %d", need, blockSizeReserve)
 	}
 }
