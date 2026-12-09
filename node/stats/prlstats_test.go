@@ -167,3 +167,20 @@ func TestDefaultNodeName(t *testing.T) {
 		t.Fatalf("no datadir: names repeat (%q)", a)
 	}
 }
+
+// TestReportURL checks that a host without a scheme is reached over TLS only,
+// since the login message carries the secret, and that a scheme the user
+// names is kept.
+func TestReportURL(t *testing.T) {
+	tests := []struct{ host, want string }{
+		{"status.parallaxprotocol.org", "wss://status.parallaxprotocol.org/api"},
+		{"localhost:3000", "wss://localhost:3000/api"},
+		{"ws://localhost:3000", "ws://localhost:3000/api"},
+		{"wss://stats.example:443", "wss://stats.example:443/api"},
+	}
+	for _, tt := range tests {
+		if got := reportURL(tt.host); got != tt.want {
+			t.Errorf("reportURL(%q) = %q, want %q", tt.host, got, tt.want)
+		}
+	}
+}
